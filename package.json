@@ -71,7 +71,7 @@
     "expo-doctor": "^1.21.9",
     "prettier": "^3.10.1",
     "react-dom": "19.2.3",
-    "typescript": "~6.0.3"
+    "typescript": "~7.1.2"
   },
   "overrides": {
     "metro": "0.84.5",
