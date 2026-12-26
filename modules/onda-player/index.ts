@@ -78,6 +78,8 @@ export interface OndaPlayerFunctions {
   isPlaying(): boolean;
   getPlayWhenReady(): boolean;
   getPlaybackState(): 'idle' | 'ready' | 'buffering' | 'ended';
+  /** Stato corrente della rete attiva Android (`ConnectivityManager`). */
+  isOnline(): boolean;
 
   setRepeatMode(mode: 'off' | 'one' | 'all'): void;
   setShuffleModeEnabled(enabled: boolean): void;

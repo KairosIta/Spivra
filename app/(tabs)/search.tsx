@@ -15,11 +15,14 @@ import { type Entity, EntityStrip } from '@/components/EntityStrip';
 import { PressableScale } from '@/components/PressableScale';
 import { Shelf } from '@/components/Shelf';
 import { TrackListSkeleton } from '@/components/Skeleton';
+import { CatalogError } from '@/components/CatalogError';
 import { Empty, ErrorNotice } from '@/components/StateViews';
 import { TrackList } from '@/components/TrackList';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useInfiniteTracks } from '@/hooks/useInfiniteTracks';
+import { useIsOnline } from '@/services/queryClient';
 import { searchAlbumsAll, searchAll, searchArtistsAll } from '@/services/sources';
+import { describeCatalogProblem } from '@/services/sources/catalogErrors';
 import { failureNotice } from '@/services/sources/meta';
 import { durationLabel, orderVersionUploads } from '@/services/trackSearch';
 import { clearSearches, rememberSearch, useRecentSearches } from '@/store/searchHistory';
@@ -35,6 +38,7 @@ const PAGE = 25;
 
 export default function SearchScreen() {
   const router = useRouter();
+  const isOnline = useIsOnline();
   const { input, draft, duration } = useSearchSelection();
   const query = useDebounced(draft.query, 400);
   const hasQuery = draft.query.length > 1;
@@ -55,6 +59,7 @@ export default function SearchScreen() {
     isFetching,
     isFetchingNextPage,
     emptyPageWithMore,
+    isOfflinePaused,
     error,
   } = useInfiniteTracks(
     ['search', query, duration],
@@ -113,6 +118,12 @@ export default function SearchScreen() {
   );
 
   const hasStrips = artistItems.length > 0 || albumItems.length > 0;
+  const problem = describeCatalogProblem({
+    error,
+    paused: enabled && isOfflinePaused,
+    fallbackTitle: 'Le sorgenti non rispondono',
+    offline: !isOnline,
+  });
   const recentQuery = duration ? query + ', ' + durationLabel(duration).toLowerCase() : query;
   useEffect(() => {
     if (enabled && (found || hasStrips)) rememberSearch(recentQuery);
@@ -287,20 +298,11 @@ export default function SearchScreen() {
             ) : null
           ) : !enabled ? (
             <TrackListSkeleton rows={5} />
-          ) : isLoading ? null : error ? (
-            // Nessuna sorgente ha risposto: dirlo, invece di far credere
-            // che la ricerca non abbia trovato niente.
-            <Empty
-              title="Le sorgenti non rispondono"
-              hint="Controlla la rete e riprova."
-              action={{
-                label: isFetching ? 'Riprovo...' : 'Riprova',
-                onPress: () => {
-                  retry();
-                },
-                busy: isFetching,
-              }}
-            />
+          ) : isLoading ? null : problem ? (
+            // Nessuna sorgente ha risposto (o richiesta in pausa offline):
+            // dirlo con la causa reale, invece di far credere che la ricerca
+            // non abbia trovato niente.
+            <CatalogError problem={problem} onRetry={retry} busy={isFetching} />
           ) : duration ? (
             <Empty
               title={

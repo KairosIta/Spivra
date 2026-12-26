@@ -1,4 +1,4 @@
-import type { PlaybackState } from '@/player';
+import type { PlaybackErrorCode, PlaybackState } from '@/player';
 
 /**
  * Un solo stato per il tasto play, ricavato dai segnali che il player
@@ -79,6 +79,40 @@ export function describeRadioButton(status: PlaybackStatus): PlayButton {
     return { icon: 'refresh', label: 'Riprova la diretta', busy: false };
   }
   return describePlayButton(status);
+}
+
+export interface PlaybackFaultNotice {
+  icon: 'cloud-offline-outline' | 'alert-circle-outline' | 'volume-mute-outline';
+  message: string;
+}
+
+/**
+ * Messaggio e icona nel banner del player quando un brano si ferma in errore:
+ * distingue una rete caduta da un brano non riproducibile o da un errore audio.
+ */
+export function describePlaybackFault(code: PlaybackErrorCode | null): PlaybackFaultNotice {
+  switch (code) {
+    case 'network':
+      return {
+        icon: 'cloud-offline-outline',
+        message: 'Rete non raggiungibile. Il brano non risponde.',
+      };
+    case 'source':
+      return {
+        icon: 'alert-circle-outline',
+        message: 'Questo brano non è riproducibile al momento.',
+      };
+    case 'renderer':
+      return {
+        icon: 'volume-mute-outline',
+        message: 'Errore audio su questo brano.',
+      };
+    default:
+      return {
+        icon: 'alert-circle-outline',
+        message: 'Impossibile riprodurre questo brano.',
+      };
+  }
 }
 
 /**

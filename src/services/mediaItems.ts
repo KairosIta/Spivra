@@ -28,6 +28,20 @@ export const toMediaItem = (t: Track): MediaItem => ({
 });
 
 /**
+ * Copertina leggera per mini-player e coda: il `MediaItem` porta la misura
+ * grande per lock screen e player, ma `extras.track` conserva gia' la misura
+ * da lista (`artworkUrl`), spesso gia' in cache dopo la navigazione. Se manca
+ * (per esempio un elemento nato da Android Auto), ripiega su `item.artworkUrl`.
+ */
+export function thumbnailArtworkOf(item: MediaItem): string | undefined {
+  const embedded = item.extras?.track as Track | undefined;
+  if (embedded?.uid === item.mediaId && embedded.artworkUrl) {
+    return embedded.artworkUrl;
+  }
+  return item.artworkUrl;
+}
+
+/**
  * La strada inversa. Il player conserva solo i campi che gli abbiamo dato:
  * la copia intera del nostro modello viaggia in `extras`, e se manca (un
  * elemento non nostro) si ricostruisce il minimo indispensabile dall'uid.

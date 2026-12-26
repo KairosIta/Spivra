@@ -12,17 +12,28 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * (vedi [PlaybackCore]). I tempi sono in secondi, come nel contratto.
  */
 class OndaPlayerModule : Module() {
+  private var networkMonitor: NetworkMonitor? = null
+
   override fun definition() = ModuleDefinition {
     Name("OndaPlayer")
 
     Events(EVENT)
 
     OnCreate {
-      PlaybackCore.init(appContext.reactContext ?: throw Exceptions.ReactContextLost())
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      PlaybackCore.init(context)
       PlaybackCore.events = { body -> sendEvent(EVENT, body) }
+      networkMonitor =
+        NetworkMonitor(context) { online ->
+          sendEvent(EVENT, mapOf("type" to "networkChanged", "online" to online))
+        }.also { it.start() }
     }
 
-    OnDestroy { PlaybackCore.events = null }
+    OnDestroy {
+      networkMonitor?.stop()
+      networkMonitor = null
+      PlaybackCore.events = null
+    }
 
     OnActivityEntersForeground { PlaybackCore.post { onAppForeground() } }
 
@@ -68,6 +79,7 @@ class OndaPlayerModule : Module() {
     Function("isPlaying") { PlaybackCore.playingNow }
     Function("getPlayWhenReady") { PlaybackCore.playWhenReadyNow }
     Function("getPlaybackState") { PlaybackCore.stateNow }
+    Function("isOnline") { networkMonitor?.isOnline ?: true }
 
     Function("setRepeatMode") { mode: String ->
       val repeat =

@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BrandIdentity } from '@/components/BrandIdentity';
+import { CatalogError } from '@/components/CatalogError';
 import { FeaturedTracks } from '@/components/FeaturedTracks';
 import { GenreGrid } from '@/components/GenreGrid';
 import { PressableScale } from '@/components/PressableScale';
@@ -12,7 +13,10 @@ import { Empty, ErrorNotice } from '@/components/StateViews';
 import { TrackList } from '@/components/TrackList';
 import { TrackStrip } from '@/components/TrackStrip';
 import { useInfiniteTracks } from '@/hooks/useInfiniteTracks';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
+import { QUERY_POLICY, useIsOnline } from '@/services/queryClient';
 import { activeSourceLabels, spotlightAll, trendingAll } from '@/services/sources';
+import { describeCatalogProblem } from '@/services/sources/catalogErrors';
 import { showJamendoInvite } from '@/services/sourceSettings';
 import { failureNotice } from '@/services/sources/meta';
 import { tracksOf, useLibrary } from '@/store/library';
@@ -32,7 +36,7 @@ function useSpotlight(kind: SpotlightKind) {
   return useQuery({
     queryKey: ['spotlight', kind],
     queryFn: ({ signal }) => spotlightAll(kind, { signal }),
-    staleTime: 30 * 60_000,
+    staleTime: QUERY_POLICY.spotlightStaleTimeMs,
   });
 }
 
@@ -91,13 +95,29 @@ function DiscoverScreen() {
   const { settings, credentials, active } = useSources();
   const anyActive = Object.values(active).some(Boolean);
   const { history } = useLibrary();
+  const isOnline = useIsOnline();
   const rising = useSpotlight('rising');
   const fresh = useSpotlight('fresh');
 
-  const { tracks, failed, loadMore, retry, isLoading, isFetching, isFetchingNextPage, error } =
-    useInfiniteTracks(['trending', 'all'], (cursor, signal) =>
-      trendingAll({ limit: PAGE, cursor, signal }),
-    );
+  const {
+    tracks,
+    failed,
+    loadMore,
+    retry,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    isOfflinePaused,
+    error,
+  } = useInfiniteTracks(['trending', 'all'], (cursor, signal) =>
+    trendingAll({ limit: PAGE, cursor, signal }),
+  );
+
+  const refetchAll = useCallback(
+    () => Promise.allSettled([retry(), rising.refetch(), fresh.refetch()]),
+    [fresh, retry, rising],
+  );
+  const { refreshing, onRefresh } = usePullRefresh(refetchAll);
 
   // Scopri mostra solo cio' che si puo' suonare: i brani di una sorgente
   // spenta restano in Libreria, attenuati, ma qui sarebbero schede mute.
@@ -117,28 +137,26 @@ function DiscoverScreen() {
    * dalla cache. Serve comunque un bottone, perche' la query resta in
    * cache e da sola non riprova piu'.
    */
-  const errorState =
-    error && tracks.length === 0 ? (
-      <Empty
-        title="Nessuna connessione alle sorgenti"
-        hint={`Controlla la rete e riprova.${
-          error instanceof Error && error.message ? `\n${error.message}` : ''
-        }`}
-        action={{
-          label: isFetching ? 'Riprovo...' : 'Riprova',
-          onPress: () => {
-            retry();
-          },
-          busy: isFetching,
-        }}
-      />
-    ) : null;
+  const problem =
+    tracks.length === 0
+      ? describeCatalogProblem({
+          error,
+          paused: anyActive && isOfflinePaused,
+          fallbackTitle: 'Nessuna connessione alle sorgenti',
+          offline: !isOnline,
+        })
+      : null;
+  const errorState = problem ? (
+    <CatalogError problem={problem} onRetry={retry} busy={isFetching} />
+  ) : null;
 
   return (
     <View style={styles.screen}>
       <TrackList
         tracks={tracks}
         onEndReached={loadMore}
+        refreshing={refreshing}
+        onRefresh={anyActive ? onRefresh : undefined}
         header={
           <View>
             <View style={styles.header}>

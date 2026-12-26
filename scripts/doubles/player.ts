@@ -37,6 +37,7 @@ let playing = false;
 let playRequested = false;
 let playbackState: PlaybackState = 'idle';
 let repeat: RepeatMode = 'off';
+let online = true;
 let calls: Call[] = [];
 const pending: PlayerEvent[] = [];
 const listeners = new Map<PlayerEventName, Set<Listener>>();
@@ -198,6 +199,7 @@ export const backend: PlayerBackend = {
   getActiveIndex: () => active,
   getProgress: () => ({ position, duration: 0, buffered: 0 }),
   isPlaying: () => playing,
+  isOnline: () => online,
 
   setRepeatMode(mode) {
     record('setRepeatMode', mode);
@@ -239,6 +241,7 @@ export const fakePlayer = {
       if (playing) playRequested = true;
     }
     if (event.type === 'playbackStateChanged') playbackState = event.state;
+    if (event.type === 'networkChanged') online = event.online;
     deliver(event);
   },
 };

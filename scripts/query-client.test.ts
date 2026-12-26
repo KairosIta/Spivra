@@ -2,9 +2,11 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createQueryClient } from '@/services/queryClient';
+import { onlineManager } from '@tanstack/react-query';
+import { createQueryClient, runPullRefresh } from '@/services/queryClient';
 import { QUERY_CACHE_MAX_AGE_MS } from '@/services/queryPersistenceSchema';
 import { readJSON, writeJSON } from '@/services/storage';
+import { fakePlayer } from './doubles/player';
 import { setAppState } from './doubles/react-native';
 
 /**
@@ -108,4 +110,43 @@ test('all avvio si rilegge solo cio che e ancora fresco', () => {
   assert.equal(fresh.getQueryData(['album', 'jamendo', 'al1']), undefined, 'l album scaduto no');
   assert.equal(fresh.getQueryData(['search', 'love']), undefined);
   fresh.clear();
+});
+
+test('onlineManager segue gli eventi networkChanged del modulo nativo', () => {
+  const client = createQueryClient();
+  try {
+    assert.equal(onlineManager.isOnline(), true);
+
+    fakePlayer.emit({ type: 'networkChanged', online: false });
+    assert.equal(onlineManager.isOnline(), false);
+
+    fakePlayer.emit({ type: 'networkChanged', online: true });
+    assert.equal(onlineManager.isOnline(), true);
+  } finally {
+    fakePlayer.emit({ type: 'networkChanged', online: true });
+    client.clear();
+  }
+});
+
+test('runPullRefresh chiude subito da offline e chiama refetch quando torna la rete', async () => {
+  const client = createQueryClient();
+  let calls = 0;
+  const refetch = async () => {
+    calls++;
+  };
+
+  try {
+    fakePlayer.emit({ type: 'networkChanged', online: false });
+    const ranOffline = await runPullRefresh(refetch);
+    assert.equal(ranOffline, false);
+    assert.equal(calls, 0);
+
+    fakePlayer.emit({ type: 'networkChanged', online: true });
+    const ranOnline = await runPullRefresh(refetch);
+    assert.equal(ranOnline, true);
+    assert.equal(calls, 1);
+  } finally {
+    fakePlayer.emit({ type: 'networkChanged', online: true });
+    client.clear();
+  }
 });

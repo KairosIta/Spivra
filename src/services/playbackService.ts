@@ -58,7 +58,7 @@ function handleTransition(item: MediaItem | null): void {
 /** Il player si e' rimesso a caricare: l'errore precedente e' superato. */
 function handleStateChanged({ state }: PlayerEvents['playbackStateChanged']): void {
   if (state === 'ended' && isLiveRadioId(player.getActiveMediaItem()?.mediaId)) {
-    markPlaybackFault();
+    markPlaybackFault('network');
     scheduleNetworkRetry();
     return;
   }
@@ -88,7 +88,7 @@ function handlePlaybackError(error: PlayerEvents['playbackError']): void {
 
   const decision = decideSkip({ code: error.code, skipsUsed: sourceSkips });
   if (decision !== 'salta' || isLiveRadioId(player.getActiveMediaItem()?.mediaId)) {
-    markPlaybackFault();
+    markPlaybackFault(error.code);
     if (error.code === 'network') scheduleNetworkRetry();
     return;
   }
@@ -99,7 +99,7 @@ function handlePlaybackError(error: PlayerEvents['playbackError']): void {
   // una pausa. Tre comandi JS separati potrebbero invece riavviare dopo
   // una pausa del controller. Un salto non eseguito non consuma budget.
   if (player.skipToNextAfterError()) sourceSkips++;
-  else markPlaybackFault();
+  else markPlaybackFault(error.code);
 }
 
 function handleIsPlayingChanged({ playing }: PlayerEvents['isPlayingChanged']): void {

@@ -15,6 +15,23 @@
 export const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
+ * Errore HTTP strutturato: conserva lo stato numerico per distinguere quota
+ * (429), credenziali (401/403), contenuto assente (404/410) e guasti del
+ * server (5xx), mantenendo intatto il messaggio leggibile.
+ */
+export class HttpError extends Error {
+  readonly label: string;
+  readonly status: number;
+
+  constructor(label: string, status: number) {
+    super(`${label} ha risposto ${status}`);
+    this.name = 'HttpError';
+    this.label = label;
+    this.status = status;
+  }
+}
+
+/**
  * Il messaggio contiene la parola che `federation.describeFailure`
  * riconosce come guasto di rete: a schermo diventa "rete non
  * raggiungibile", come una risoluzione DNS fallita, che per chi ascolta
@@ -77,7 +94,7 @@ export async function fetchJSON<T>(
 
   try {
     const res = await fetch(url, { signal: controller.signal, headers });
-    if (!res.ok) throw new Error(`${label} ha risposto ${res.status}`);
+    if (!res.ok) throw new HttpError(label, res.status);
     return (await res.json()) as T;
   } catch (error) {
     // L'abort arriva come errore generico e cambia forma fra Hermes e

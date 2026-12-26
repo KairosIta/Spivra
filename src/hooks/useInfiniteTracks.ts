@@ -83,6 +83,8 @@ export function useInfiniteTracks(
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isFetchingNextPage: query.isFetchingNextPage,
+    /** Nessun dato in cache e richiesta messa in pausa da `onlineManager`. */
+    isOfflinePaused: query.isPending && query.isPaused,
     error: query.error,
   };
 }

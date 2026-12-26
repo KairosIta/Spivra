@@ -5,22 +5,27 @@ import {
   dehydrate,
   focusManager,
   hydrate,
+  onlineManager,
 } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { player } from '@/player';
 import {
   QUERY_CACHE_MAX_AGE_MS,
   isPersistableKey,
   loadQueryCache,
   pruneQueryCache,
 } from './queryPersistenceSchema';
+import { queryRetryDelay, shouldRetryQuery } from './sources/catalogErrors';
 import { readJSON, writeJSON } from './storage';
 
 /**
- * Il client di React Query con la cache che sopravvive alla chiusura.
+ * Il client di React Query con la cache che sopravvive alla chiusura,
+ * collegato a `AppState` e allo stato di rete Android del modulo nativo.
  *
- * Senza, ogni avvio a freddo era una sagoma finche' Audius e Jamendo non
- * rispondevano. Ora il trending e le pagine gia' aperte tornano da MMKV
- * prima del primo render — MMKV e' sincrono, quindi la reidratazione
+ * Senza cache su disco ogni avvio a freddo era una sagoma finche' Audius e
+ * Jamendo non rispondevano. Ora il trending e le pagine gia' aperte tornano
+ * da MMKV prima del primo render — MMKV e' sincrono, quindi la reidratazione
  * avviene qui, al caricamento del modulo, e nessuna query fa in tempo a
  * partire vuota — mentre `staleTime` le manda comunque a rinfrescarsi.
  * I dati Audius restano solo in memoria: i loro termini ammettono una
@@ -35,15 +40,30 @@ const KEY = 'query-cache.v1';
 /** Le scritture si accorpano: una pagina che arriva e' tre eventi di cache. */
 const WRITE_DELAY_MS = 1000;
 
+/**
+ * Politica di freschezza esplicita del catalogo:
+ * - elenchi e trending: 5 minuti;
+ * - vetrine editoriali di Scopri: 30 minuti (non si spostano sotto il dito);
+ * - schede artista e album: 15 minuti.
+ * Il pull-to-refresh forza comunque un aggiornamento immediato.
+ */
+export const QUERY_POLICY = {
+  catalogStaleTimeMs: 5 * 60_000,
+  spotlightStaleTimeMs: 30 * 60_000,
+  detailStaleTimeMs: 15 * 60_000,
+  gcTimeMs: QUERY_CACHE_MAX_AGE_MS,
+} as const;
+
 export function createQueryClient(): QueryClient {
   const client = new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 5 * 60_000,
-        retry: 1,
+        staleTime: QUERY_POLICY.catalogStaleTimeMs,
+        retry: shouldRetryQuery,
+        retryDelay: queryRetryDelay,
         // Pari all'eta' massima su disco: una query sfrattata dalla
         // memoria sparirebbe anche dal file al salvataggio successivo.
-        gcTime: QUERY_CACHE_MAX_AGE_MS,
+        gcTime: QUERY_POLICY.gcTimeMs,
       },
     },
   });
@@ -60,6 +80,7 @@ export function createQueryClient(): QueryClient {
 
   persist(client);
   bindFocus();
+  bindOnline();
   return client;
 }
 
@@ -104,4 +125,57 @@ function bindFocus(): void {
     });
     return () => sub.remove();
   });
+}
+
+/**
+ * Collega `onlineManager` al monitor Android di `modules/onda-player`.
+ * Senza rete le query vanno in pausa invece di fallire a vuoto; appena la
+ * rete torna (o al ritorno in primo piano) riprendono automaticamente.
+ */
+function bindOnline(): void {
+  onlineManager.setEventListener((setOnline) => {
+    setOnline(player.isOnline());
+    const unsubNetwork = player.subscribe('networkChanged', ({ online }) => {
+      setOnline(online);
+    });
+    const appSub = AppState.addEventListener('change', (status) => {
+      if (status === 'active') setOnline(player.isOnline());
+    });
+    return () => {
+      unsubNetwork();
+      appSub.remove();
+    };
+  });
+}
+
+/**
+ * Riallinea subito `onlineManager` allo stato nativo Android e dice se siamo
+ * online. Utile su azioni esplicite (pull-to-refresh, Riprova) prima di
+ * lanciare un `refetch()` che da offline resterebbe in pausa.
+ */
+export function syncOnlineState(): boolean {
+  const online = player.isOnline();
+  onlineManager.setOnline(online);
+  return online;
+}
+
+/**
+ * Esegue un pull-to-refresh solo se il dispositivo risulta online.
+ * In React Query v5 con `networkMode: 'online'`, chiamare `refetch()` da
+ * offline mette la query in `paused` e la Promise resta appesa finche' non
+ * torna la rete: qui la fermiamo subito per non bloccare lo spinner.
+ */
+export async function runPullRefresh(refetch: () => Promise<unknown>): Promise<boolean> {
+  if (!syncOnlineState()) return false;
+  await refetch();
+  return true;
+}
+
+const subscribeOnline = (listener: () => void): (() => void) =>
+  onlineManager.subscribe(() => listener());
+const getOnline = (): boolean => onlineManager.isOnline();
+
+/** Stato di connettivita' reattivo per i messaggi di stato delle schermate. */
+export function useIsOnline(): boolean {
+  return useSyncExternalStore(subscribeOnline, getOnline, getOnline);
 }
