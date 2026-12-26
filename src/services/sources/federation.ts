@@ -1,5 +1,8 @@
 import type { SourceId, SourceTrackPage, Track } from '@/types/track';
 import { isRecord } from '@/utils/validate';
+import { describeFailure } from './catalogErrors';
+
+export { describeFailure };
 
 /**
  * Regole di composizione della federazione, separate dal registro delle
@@ -39,24 +42,7 @@ export function interleave<T>(lists: T[][]): T[] {
   return out;
 }
 
-/**
- * Su Android un guasto di rete arriva come eccezione Java intera:
- * `fetch failed: java.net.UnknownHostException: Unable to resolve host
- * "api.audius.co": No address associated with hostname`. A schermo sono
- * sei righe che dicono una cosa sola, ripetute per ogni sorgente.
- *
- * Le riduciamo a quella cosa sola. Tutti gli altri messaggi restano
- * interi: una quota esaurita o un'API che e' cambiata e' esattamente
- * quello che si vuole poter leggere per intero.
- */
-const NETWORK =
-  /unknownhost|unable to resolve host|network request failed|fetch failed|timeout|econnrefused|failed to connect/i;
-
-export function describeFailure(reason: unknown): string {
-  const message = reason instanceof Error ? reason.message : String(reason ?? '');
-  if (!message) return 'errore sconosciuto';
-  return NETWORK.test(message) ? 'rete non raggiungibile' : message;
-}
+// `describeFailure` e la classificazione errori vivono in `catalogErrors.ts`.
 
 /**
  * Compone gli esiti in un unico risultato.

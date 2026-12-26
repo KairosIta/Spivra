@@ -1,14 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Artwork } from '@/components/Artwork';
+import { CatalogError } from '@/components/CatalogError';
 import { CollectionHeader } from '@/components/CollectionHeader';
 import { Screen } from '@/components/Screen';
 import { CollectionSkeleton } from '@/components/Skeleton';
 import { Empty, ErrorNotice } from '@/components/StateViews';
 import { TrackList } from '@/components/TrackList';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { useQueue } from '@/hooks/useQueue';
+import { QUERY_POLICY, useIsOnline } from '@/services/queryClient';
 import { sourceById } from '@/services/sources';
+import { describeCatalogProblem } from '@/services/sources/catalogErrors';
 import { radius, spacing } from '@/theme';
 import { parseEntityId } from '@/utils/routes';
 import { shuffled } from '@/utils/shuffle';
@@ -24,6 +29,7 @@ export default function AlbumScreen() {
   const music = sourceById(source);
   const id = parseEntityId(rawId) ?? '';
   const { playList } = useQueue();
+  const isOnline = useIsOnline();
 
   const supported = Boolean(music?.albumTracks && music?.albumInfo);
 
@@ -31,6 +37,7 @@ export default function AlbumScreen() {
     queryKey: ['album', source, id],
     queryFn: () => music!.albumInfo!(id),
     enabled: supported && Boolean(id),
+    staleTime: QUERY_POLICY.detailStaleTimeMs,
   });
 
   const list = useQuery({
@@ -40,7 +47,14 @@ export default function AlbumScreen() {
     // Il segnale ferma le pagine che mancano se si chiude la schermata.
     queryFn: ({ signal }) => music!.albumTracks!(id, { signal }),
     enabled: supported && Boolean(id),
+    staleTime: QUERY_POLICY.detailStaleTimeMs,
   });
+
+  const refetchAll = useCallback(
+    () => Promise.allSettled([info.refetch(), list.refetch()]),
+    [info, list],
+  );
+  const { refreshing, onRefresh } = usePullRefresh(refetchAll);
 
   if (!id) {
     return (
@@ -71,11 +85,20 @@ export default function AlbumScreen() {
   }
 
   const tracks = list.data ?? [];
+  const offlinePaused = (list.isPending && list.isPaused) || (info.isPending && info.isPaused);
+  const problem = describeCatalogProblem({
+    error: list.error ?? info.error,
+    paused: offlinePaused,
+    fallbackTitle: "Non sono riuscito a caricare l'album",
+    offline: !isOnline,
+  });
 
   return (
     <Screen>
       <TrackList
         tracks={tracks}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         header={
           <View>
             <CollectionHeader
@@ -113,18 +136,14 @@ export default function AlbumScreen() {
           </View>
         }
         empty={
-          list.error || info.error ? (
-            <Empty
-              title="Non sono riuscito a caricare l'album"
-              hint="Controlla la rete e riprova."
-              action={{
-                label: 'Riprova',
-                onPress: () => {
-                  if (list.error) list.refetch();
-                  if (info.error) info.refetch();
-                },
-                busy: list.isFetching || info.isFetching,
+          problem ? (
+            <CatalogError
+              problem={problem}
+              onRetry={() => {
+                if (list.error || list.isPaused) list.refetch();
+                if (info.error || info.isPaused) info.refetch();
               }}
+              busy={list.isFetching || info.isFetching}
             />
           ) : (
             <Empty title="Album vuoto" />

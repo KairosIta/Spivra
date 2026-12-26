@@ -195,6 +195,8 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
           position: Number(raw.position) || 0,
           duration: Number(raw.duration) || 0,
         };
+      case 'networkChanged':
+        return { type: 'networkChanged', online: raw.online === true };
       default:
         return null;
     }
@@ -210,7 +212,7 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
    * timer JS non scattano (vedi `registerBackgroundHandler`).
    */
   function deliver(event: PlayerEvent): void {
-    if (appState.currentState === 'active') {
+    if (event.type === 'networkChanged' || appState.currentState === 'active') {
       listeners.get(event.type)?.forEach((listener) => {
         try {
           listener(event);
@@ -288,6 +290,7 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
       return { position, duration, buffered };
     },
     isPlaying: () => native.isPlaying(),
+    isOnline: () => native.isOnline(),
 
     setRepeatMode: (mode) => native.setRepeatMode(mode),
     setShuffleModeEnabled: (enabled) => native.setShuffleModeEnabled(enabled),

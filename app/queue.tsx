@@ -25,6 +25,7 @@ import { type Snack, Snackbar } from '@/components/Snackbar';
 import { Empty } from '@/components/StateViews';
 import { ResumeMusicLink } from '@/components/LiveRadioPlayer';
 import { isLiveRadioId } from '@/services/liveRadio';
+import { thumbnailArtworkOf } from '@/services/mediaItems';
 import { useNowPlaying, useRadioMusicQueue } from '@/store/session';
 import { type MediaItem, player } from '@/player';
 import { onAppActive } from '@/services/appState';
@@ -146,7 +147,7 @@ const QueueRow = memo(function QueueRow({
       >
         <Artwork
           source={parseUid(item.mediaId)?.source}
-          uri={item.artworkUrl}
+          uri={thumbnailArtworkOf(item)}
           size={44}
           recyclingKey={item.mediaId + ':' + index}
           fade={false}

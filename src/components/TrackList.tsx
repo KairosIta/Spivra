@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router';
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet } from 'react-native';
 import { type Snack, Snackbar } from './Snackbar';
 import { useQueue } from '@/hooks/useQueue';
 import { SOURCE_META } from '@/services/sources/meta';
 import { remember, useLibrary } from '@/store/library';
 import { useNowPlaying } from '@/store/session';
 import { useSources } from '@/store/sources';
-import { spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
 import type { Track } from '@/types/track';
 import { TrackActions } from './TrackActions';
 import { TrackRow } from './TrackRow';
@@ -22,6 +22,9 @@ interface Props {
   /** Default: sostituisce la coda con l'intera lista partendo da qui. */
   onPlay?: (index: number) => void;
   onEndReached?: () => void;
+  /** Pull-to-refresh opzionale per gli elenchi letti dalla rete. */
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 /**
@@ -37,6 +40,8 @@ export function TrackList({
   fromPlaylistId,
   onPlay,
   onEndReached,
+  refreshing,
+  onRefresh,
 }: Props) {
   const router = useRouter();
   const { playList } = useQueue();
@@ -102,6 +107,17 @@ export function TrackList({
         ListEmptyComponent={empty}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.6}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={Boolean(refreshing)}
+              onRefresh={onRefresh}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
+              progressBackgroundColor={colors.surfaceHigh}
+            />
+          ) : undefined
+        }
         contentContainerStyle={styles.content}
         removeClippedSubviews
         initialNumToRender={12}

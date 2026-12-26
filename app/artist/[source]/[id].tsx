@@ -1,15 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Artwork } from '@/components/Artwork';
+import { CatalogError } from '@/components/CatalogError';
 import { CollectionHeader } from '@/components/CollectionHeader';
 import { Screen } from '@/components/Screen';
 import { CollectionSkeleton } from '@/components/Skeleton';
 import { Empty, ErrorNotice } from '@/components/StateViews';
 import { TrackList } from '@/components/TrackList';
 import { useInfiniteTracks } from '@/hooks/useInfiniteTracks';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { useQueue } from '@/hooks/useQueue';
+import { QUERY_POLICY, useIsOnline } from '@/services/queryClient';
 import { artistTracksPage, sourceById } from '@/services/sources';
+import { describeCatalogProblem } from '@/services/sources/catalogErrors';
 import { colors, radius, spacing, type } from '@/theme';
 import { parseEntityId } from '@/utils/routes';
 import { shuffled } from '@/utils/shuffle';
@@ -21,19 +26,35 @@ export default function ArtistScreen() {
   const music = sourceById(source);
   const id = parseEntityId(rawId) ?? '';
   const { playList } = useQueue();
+  const isOnline = useIsOnline();
 
   const info = useQuery({
     queryKey: ['artist', source, id],
     queryFn: () => music!.artistInfo(id),
     enabled: Boolean(music && id),
+    staleTime: QUERY_POLICY.detailStaleTimeMs,
   });
 
-  const { tracks, loadMore, retry, isLoading, isFetching, isFetchingNextPage, error } =
-    useInfiniteTracks(
-      ['artist-tracks', source, id],
-      (cursor, signal) => artistTracksPage(music!, id, { limit: PAGE, cursor, signal }),
-      { enabled: Boolean(music && id) },
-    );
+  const {
+    tracks,
+    loadMore,
+    retry,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    isOfflinePaused,
+    error,
+  } = useInfiniteTracks(
+    ['artist-tracks', source, id],
+    (cursor, signal) => artistTracksPage(music!, id, { limit: PAGE, cursor, signal }),
+    { enabled: Boolean(music && id) },
+  );
+
+  const refetchAll = useCallback(
+    () => Promise.allSettled([info.refetch(), retry()]),
+    [info, retry],
+  );
+  const { refreshing, onRefresh } = usePullRefresh(refetchAll);
 
   if (!id) {
     return (
@@ -64,11 +85,21 @@ export default function ArtistScreen() {
     );
   }
 
+  const offlinePaused = isOfflinePaused || (info.isPending && info.isPaused);
+  const problem = describeCatalogProblem({
+    error: error ?? info.error,
+    paused: offlinePaused,
+    fallbackTitle: "Non sono riuscito a caricare l'artista",
+    offline: !isOnline,
+  });
+
   return (
     <Screen>
       <TrackList
         tracks={tracks}
         onEndReached={loadMore}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         header={
           <View>
             <CollectionHeader
@@ -123,18 +154,14 @@ export default function ArtistScreen() {
           ) : null
         }
         empty={
-          error || info.error ? (
-            <Empty
-              title="Non sono riuscito a caricare l'artista"
-              hint="Controlla la rete e riprova."
-              action={{
-                label: 'Riprova',
-                onPress: () => {
-                  if (error) retry();
-                  if (info.error) info.refetch();
-                },
-                busy: isFetching || info.isFetching,
+          problem ? (
+            <CatalogError
+              problem={problem}
+              onRetry={() => {
+                if (error || isOfflinePaused) retry();
+                if (info.error || info.isPaused) info.refetch();
               }}
+              busy={isFetching || info.isFetching}
             />
           ) : (
             <Empty

@@ -37,7 +37,7 @@ import { useUpNext } from '@/hooks/useUpNext';
 import { haptics } from '@/services/haptics';
 import { trackFromMediaItem } from '@/services/mediaItems';
 import { notificationRemedy } from '@/services/notificationPolicy';
-import { describePlayButton } from '@/services/playbackStatus';
+import { describePlayButton, describePlaybackFault } from '@/services/playbackStatus';
 import { artworkLayout } from '@/services/playerLayout';
 import { describeAttribution } from '@/services/sources/meta';
 import {
@@ -52,6 +52,7 @@ import {
   useNotificationPermission,
 } from '@/store/notificationPermission';
 import { cycleRepeat, toggleShuffle, usePlaybackPrefs } from '@/store/playback';
+import { usePlaybackFaultCode } from '@/store/playbackFault';
 import { useProgress } from '@/store/progress';
 import { activateSession, seekPending, useNowPlaying } from '@/store/session';
 import { LiveRadioPlayer } from '@/components/LiveRadioPlayer';
@@ -190,6 +191,7 @@ function PlayerScreen() {
   // un riavvio: finche' e' `pending` il player non lo conosce ancora.
   const { item: active, pending } = useNowPlaying();
   const status = usePlaybackStatus();
+  const faultNotice = describePlaybackFault(usePlaybackFaultCode());
   const notificationFix = notificationRemedy(useNotificationPermission());
   const { shuffle, repeat } = usePlaybackPrefs();
   const sleepEndsAt = useSleepTimer();
@@ -539,8 +541,8 @@ function PlayerScreen() {
             rete caduta lascia il player fermo in attesa di qualcuno. */}
           {status === 'error' ? (
             <View style={styles.problem} accessibilityLiveRegion="polite">
-              <Ionicons name="cloud-offline-outline" size={18} color={colors.danger} />
-              <Text style={styles.problemText}>Il brano non risponde. Controlla la rete.</Text>
+              <Ionicons name={faultNotice.icon} size={18} color={colors.danger} />
+              <Text style={styles.problemText}>{faultNotice.message}</Text>
               <PressableScale
                 onPress={retryPlayback}
                 haptic="tap"

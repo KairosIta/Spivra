@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
   Pressable,
+  RefreshControl,
   SectionList,
   StyleSheet,
   Text,
@@ -19,6 +20,8 @@ import { RadioStationCard } from '@/components/RadioStationCard';
 import { Screen } from '@/components/Screen';
 import { useDebounced } from '@/hooks/useDebounced';
 import { usePlaybackStatus } from '@/hooks/usePlaybackStatus';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
+import { syncOnlineState, useIsOnline } from '@/services/queryClient';
 import {
   countStationClick,
   distinctStations,
@@ -49,6 +52,7 @@ export default function RadioScreen() {
   const { item } = useNowPlaying();
   const current = liveStationOf(item);
   const status = usePlaybackStatus();
+  const isOnline = useIsOnline();
   const [input, setInput] = useState('');
   const term = input.trim();
   const { width, fontScale } = useWindowDimensions();
@@ -101,6 +105,16 @@ export default function RadioScreen() {
     .map(({ title, data }) => ({ title, data: stationRows(data, columns) }));
   const busy = searching && (debounced !== term || search.isFetching);
   const failed = searching ? debounced === term && search.isError : catalog.isError;
+  const offlinePaused = searching
+    ? debounced === term && search.isPending && search.isPaused
+    : catalog.isPending && catalog.isPaused;
+  const showNotice = failed || offlinePaused;
+
+  const refetchActive = useCallback(
+    () => (searching ? search : catalog).refetch(),
+    [catalog, search, searching],
+  );
+  const { refreshing, onRefresh } = usePullRefresh(refetchActive);
 
   function listen(station: RadioStation) {
     Keyboard.dismiss();
@@ -158,6 +172,15 @@ export default function RadioScreen() {
         keyExtractor={(row) => row[0].id}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+            progressBackgroundColor={colors.surfaceHigh}
+          />
+        }
         contentContainerStyle={styles.list}
         ListHeaderComponent={current ? <ResumeMusicLink /> : null}
         renderSectionHeader={({ section }) => (
@@ -183,7 +206,7 @@ export default function RadioScreen() {
           </View>
         )}
         ListEmptyComponent={
-          !busy && !failed ? (
+          !busy && !showNotice ? (
             <Empty
               title="Nessuna stazione trovata"
               hint="Prova un altro nome o un genere come rock o dance."
@@ -198,17 +221,19 @@ export default function RadioScreen() {
                 accessibilityLabel="Ricerca nel catalogo italiano"
               />
             ) : null}
-            {failed ? (
+            {showNotice ? (
               <ErrorNotice
                 message={
-                  searching
-                    ? 'Ricerca online non disponibile.'
-                    : 'Catalogo non aggiornato. Puoi provare le stazioni in elenco.'
+                  !isOnline || offlinePaused
+                    ? 'Sei offline. Controlla la rete per aggiornare o cercare emittenti.'
+                    : searching
+                      ? 'Ricerca online non disponibile.'
+                      : 'Catalogo non aggiornato. Puoi provare le stazioni in elenco.'
                 }
                 action={{
                   label: 'Riprova',
                   onPress: () => {
-                    void (searching ? search : catalog).refetch();
+                    if (syncOnlineState()) void (searching ? search : catalog).refetch();
                   },
                 }}
               />

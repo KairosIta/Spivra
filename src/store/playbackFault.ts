@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { PlaybackErrorCode } from '@/player';
 
 /**
  * Il brano corrente e' morto e il player e' fermo. Su Android lo stato
@@ -8,22 +9,25 @@ import { useSyncExternalStore } from 'react';
  * e il tasto play, che chiama solo `play()` senza ripreparare la sorgente,
  * non fa niente.
  *
- * Lo alza `playbackService` quando decide di non saltare; lo abbassa il
- * primo segnale di vita del player (caricamento, cambio brano).
+ * Lo alza `playbackService` quando decide di non saltare, conservando la
+ * categoria dell'errore (`network`, `source`, `renderer`, `unknown`) cosi'
+ * il player puo' distinguere una rete caduta da un brano non riproducibile;
+ * lo abbassa il primo segnale di vita del player (caricamento, cambio brano).
  */
 
-let fault = false;
+let faultCode: PlaybackErrorCode | null = null;
 const listeners = new Set<() => void>();
 
-function set(next: boolean): void {
-  if (fault === next) return;
-  fault = next;
+function set(next: PlaybackErrorCode | null): void {
+  if (faultCode === next) return;
+  faultCode = next;
   listeners.forEach((l) => l());
 }
 
-export const markPlaybackFault = (): void => set(true);
-export const clearPlaybackFault = (): void => set(false);
-export const hasPlaybackFault = (): boolean => fault;
+export const markPlaybackFault = (code: PlaybackErrorCode = 'unknown'): void => set(code);
+export const clearPlaybackFault = (): void => set(null);
+export const hasPlaybackFault = (): boolean => faultCode !== null;
+export const playbackFaultCode = (): PlaybackErrorCode | null => faultCode;
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -32,4 +36,8 @@ function subscribe(listener: () => void): () => void {
 
 export function usePlaybackFault(): boolean {
   return useSyncExternalStore(subscribe, hasPlaybackFault, hasPlaybackFault);
+}
+
+export function usePlaybackFaultCode(): PlaybackErrorCode | null {
+  return useSyncExternalStore(subscribe, playbackFaultCode, playbackFaultCode);
 }

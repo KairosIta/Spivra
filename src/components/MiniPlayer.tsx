@@ -19,6 +19,7 @@ import {
   radioStatusText,
 } from '@/services/playbackStatus';
 import { isLiveRadioId, liveStationOf } from '@/services/liveRadio';
+import { thumbnailArtworkOf } from '@/services/mediaItems';
 import { skipToNext, togglePlayback } from '@/services/playerCommands';
 import { useProgress } from '@/store/progress';
 import { colors, motion, radius, spacing, touch, type } from '@/theme';
@@ -133,7 +134,7 @@ export function MiniPlayer() {
           ) : (
             <Artwork
               source={parseUid(track.mediaId)?.source}
-              uri={track.artworkUrl}
+              uri={thumbnailArtworkOf(track)}
               size={44}
               radius={radius.md}
               recyclingKey={track.mediaId}

@@ -118,6 +118,8 @@ export interface PlayerControls {
   getProgress(): Progress;
   /** Se sta davvero uscendo audio: durante un buffering e' falso. */
   isPlaying(): boolean;
+  /** Se il sistema segnala una rete utilizzabile (senza captive portal). */
+  isOnline(): boolean;
 
   setRepeatMode(mode: RepeatMode): void;
   /** Lo shuffle nativo non riordina la coda: tiene a parte una permutazione. */

@@ -99,6 +99,8 @@ export interface PlayerEvents {
    * background.
    */
   progressUpdated: { mediaId: string; position: number; duration: number };
+  /** Cambio di connettivita' di sistema, usato da `onlineManager` di React Query. */
+  networkChanged: { online: boolean };
 }
 
 export type PlayerEventName = keyof PlayerEvents;

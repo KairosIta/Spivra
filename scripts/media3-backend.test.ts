@@ -81,6 +81,7 @@ function fakeNative() {
     isPlaying: () => false,
     getPlayWhenReady: () => false,
     getPlaybackState: () => 'idle',
+    isOnline: () => true,
     setRepeatMode: record('setRepeatMode'),
     setShuffleModeEnabled: record('setShuffleModeEnabled'),
     sleepAfter: record('sleepAfter'),
@@ -326,4 +327,17 @@ test('la richiesta di play dal nativo arriva anche dai controller in background'
   emit({ type: 'playWhenReadyChanged', playWhenReady: false });
   assert.deepEqual(foreground, [true]);
   assert.deepEqual(background, [{ type: 'playWhenReadyChanged', playWhenReady: false }]);
+});
+
+test('stato di rete: isOnline legge il nativo e networkChanged aggiorna anche in background', () => {
+  const { backend, emit, appState } = setup();
+  assert.equal(backend.isOnline(), true);
+
+  const seen: boolean[] = [];
+  backend.subscribe('networkChanged', (event) => seen.push(event.online));
+
+  emit({ type: 'networkChanged', online: false });
+  appState.currentState = 'background';
+  emit({ type: 'networkChanged', online: true });
+  assert.deepEqual(seen, [false, true]);
 });

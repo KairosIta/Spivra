@@ -1,6 +1,6 @@
 # Roadmap di Spivra
 
-Ultimo aggiornamento il **22 novembre 2026**, con la revisione di Cerca, di **Playlist da questo brano** e l'arrivo della **radio in diretta**.
+Ultimo aggiornamento il **26 dicembre 2026**, con lo stato di rete nativo per React Query, il pull-to-refresh, i messaggi di errore distinti e le thumbnail leggere in mini-player e Coda.
 
 Qui restano le voci aperte. Le prove datate (la baseline) e le voci chiuse,
 ciascuna con la sua evidenza, stanno nel
@@ -502,7 +502,11 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
       solo la riga dello slider, non copertina e controlli.
 
 - [ ] Usare thumbnail nei mini-player e nella Coda invece dell'artwork grande
-      destinato a lock screen e player.
+      destinato a lock screen e player. **Implementato il 26 dicembre 2026, da
+      collaudare**: `thumbnailArtworkOf` in `src/services/mediaItems.ts` legge
+      la copertina leggera da `extras.track.artworkUrl` (riuso della cache di
+      lista) in `MiniPlayer.tsx` e `app/queue.tsx`, lasciando l'alta risoluzione
+      su `MediaItem.artworkUrl` per player, notifica e lock screen.
 
 - [ ] Aggiungere timeout e `AbortSignal` fino agli adapter; le ricerche
       superate continuano oggi a consumare rete e quota. **Implementato il
@@ -529,9 +533,16 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
       dall'elenco.
 
 - [ ] Collegare React Query ad AppState/stato rete e aggiungere
-      pull-to-refresh con una policy esplicita per trending e cache. AppState è
-      collegato dal 9 settembre 2026 (`focusManager` in `queryClient.ts`) e la
-      cache è persistita; restano lo stato rete e il pull-to-refresh.
+      pull-to-refresh con una policy esplicita per trending e cache.
+      **Implementato il 26 dicembre 2026, da collaudare**: AppState è collegato
+      dal 9 settembre 2026 (`focusManager` in `queryClient.ts`) e la cache è
+      persistita; dal 26 dicembre 2026 anche `onlineManager` è collegato al
+      monitor nativo `ConnectivityManager` in `modules/onda-player`
+      (`NetworkMonitor.kt`, `NetworkState.kt`, `ACCESS_NETWORK_STATE`, zero
+      dipendenze esterne), `QUERY_POLICY` + `shouldRetryQuery` / `queryRetryDelay`
+      esplicitano freschezza e retry selettivo (niente retry su `AbortError`,
+      401/403/404; backoff più cauto su 429) e il pull-to-refresh è attivo su
+      Scopri, Genere, Artista, Album e Radio in diretta.
 
 - [ ] Misurare in release cold/warm start, PSS/RSS, frame lenti, rete e
       batteria per 60 minuti.
@@ -539,7 +550,7 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
 ### Test e toolchain
 
 - [ ] Estendere i test unitari a shuffle e migrazioni complete. Coperti oggi
-      (226 test Node e 27 test JVM): validazione, repeat,
+      (308 test Node e 34 test JVM): validazione, repeat,
       cursore per sorgente e paginazione federata con sorgenti finte,
       composizione della federazione (anche di artisti e album), annullamento
       delle richieste e tentativi Jamendo, entità HTML Jamendo, budget di
@@ -645,8 +656,13 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
       `TrackListSkeleton` e `CollectionSkeleton` sostituiscono le rotelle in
       Scopri, Cerca, artista e album, ricalcano la geometria delle righe e
       delle intestazioni vere e sono annunciate a TalkBack come un solo
-      «Caricamento in corso». Restano i messaggi distinti per offline, quota,
-      vuoto e contenuto non riproducibile.
+      «Caricamento in corso». **Implementato il 26 dicembre 2026, da
+      collaudare** anche per i messaggi distinti: `HttpError` e
+      `src/services/sources/catalogErrors.ts` distinguono offline, quota (429 e
+      limite Jamendo), credenziali (con accesso diretto a Sorgenti), contenuto
+      non disponibile (404/410) e guasto del servizio (5xx) in Scopri, Cerca,
+      Genere, Artista, Album e Radio; `playbackFault` conserva il codice errore
+      del player (`network`, `source`, `renderer`) per il banner di `player.tsx`.
 
 - [ ] Completare Impostazioni/Informazioni: versione, sorgenti, privacy, licenze
       di terze parti e collegamenti ufficiali sono presenti; restano diagnostica
