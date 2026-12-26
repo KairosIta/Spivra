@@ -37,6 +37,8 @@ let playing = false;
 let playRequested = false;
 let playbackState: PlaybackState = 'idle';
 let repeat: RepeatMode = 'off';
+let shuffle = false;
+let shuffleOrder: number[] | null = null;
 let online = true;
 let calls: Call[] = [];
 const pending: PlayerEvent[] = [];
@@ -195,6 +197,12 @@ export const backend: PlayerBackend = {
   },
 
   getQueue: () => [...queue],
+  getPlayOrder: () => {
+    if (shuffle && shuffleOrder && shuffleOrder.length === queue.length) {
+      return [...shuffleOrder];
+    }
+    return queue.map((_, i) => i);
+  },
   getActiveMediaItem: activeItem,
   getActiveIndex: () => active,
   getProgress: () => ({ position, duration: 0, buffered: 0 }),
@@ -205,9 +213,14 @@ export const backend: PlayerBackend = {
     record('setRepeatMode', mode);
     repeat = mode;
   },
-  setShuffleModeEnabled: (enabled) => record('setShuffleModeEnabled', enabled),
+  setShuffleModeEnabled(enabled) {
+    record('setShuffleModeEnabled', enabled);
+    shuffle = enabled;
+    if (!enabled) shuffleOrder = null;
+  },
 
   sleepAfter: (seconds) => record('sleepAfter', seconds),
+  sleepAtEndOfTrack: () => record('sleepAtEndOfTrack'),
   cancelSleep: () => record('cancelSleep'),
 
   setBrowseTree: (categories) => record('setBrowseTree', categories),
@@ -225,6 +238,11 @@ export const fakePlayer = {
   argsOf: (name: string): unknown[][] => calls.filter((c) => c.name === name).map((c) => c.args),
   clearCalls(): void {
     calls = [];
+  },
+
+  /** Imposta l'ordine shuffle restituito da `getPlayOrder()` nei test. */
+  setShuffleOrder(order: number[] | null): void {
+    shuffleOrder = order ? [...order] : null;
   },
 
   /** Consegna gli eventi in attesa, anche quelli nati mentre li si consegna. */

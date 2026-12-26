@@ -101,6 +101,8 @@ export interface PlayerEvents {
   progressUpdated: { mediaId: string; position: number; duration: number };
   /** Cambio di connettivita' di sistema, usato da `onlineManager` di React Query. */
   networkChanged: { online: boolean };
+  /** Il timer di spegnimento nativo (a minuti o a fine brano) e' scattato o si e' chiuso. */
+  sleepTimerEnded: NoPayload;
 }
 
 export type PlayerEventName = keyof PlayerEvents;

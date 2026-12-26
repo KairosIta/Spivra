@@ -10,10 +10,9 @@ import { loadPlaybackPrefs, type PlaybackPrefs } from './playbackSchema';
  * Shuffle e repeat sono entrambi stati del player nativo e vanno
  * risincronizzati a ogni cambio (vedi applyRepeat).
  *
- * Attenzione: lo shuffle nativo non riordina la coda, tiene a parte una
- * permutazione privata. La coda e l'indice attivo restano quelli di
- * partenza, quindi la schermata Coda deve dichiarare che l'elenco non e'
- * l'ordine di ascolto — vedi `describeQueue`.
+ * Attenzione: lo shuffle nativo non riordina la coda canonica, tiene una
+ * permutazione nella `Timeline` di Media3, letta via `player.getPlayOrder()`
+ * per Coda e riga «Prossimo».
  */
 
 const KEY = 'playback.v1';

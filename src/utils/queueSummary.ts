@@ -38,16 +38,70 @@ export interface QueueSummary {
 
 export interface QueueState {
   length: number;
-  /** Indice canonico della traccia in riproduzione, `null` se ignoto. */
+  /**
+   * Posizione della traccia attiva nell'elenco mostrato (canonica o secondo
+   * `playOrder`), `null` se ignota.
+   */
   activeIndex: number | null;
   shuffle: boolean;
+  /**
+   * `true` quando l'elenco mostrato segue gia' l'ordine reale di ascolto
+   * (letto dalla `Timeline` di Media3). `false` (default) mantiene il
+   * comportamento prudente se l'ordine non e' noto.
+   */
+  ordered?: boolean;
 }
 
 const brani = (n: number): string => `${n} ${n === 1 ? 'brano' : 'brani'}`;
 
 const ORDINE_CASUALE = "L'elenco è l'ordine originale: il prossimo brano non è quello sotto.";
 
-export function describeQueue({ length, activeIndex, shuffle }: QueueState): QueueSummary {
+/** Verifica che `playOrder` sia una permutazione completa e valida di `0..length-1`. */
+export function isValidPlayOrder(length: number, playOrder?: readonly number[]): boolean {
+  if (!playOrder || playOrder.length !== length) return false;
+  const seen = new Set<number>();
+  for (const idx of playOrder) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= length || seen.has(idx)) return false;
+    seen.add(idx);
+  }
+  return true;
+}
+
+/**
+ * Restituisce gli indici canonici nell'ordine in cui vanno mostrati a schermo:
+ * `playOrder` quando e' una permutazione valida, altrimenti `0..length-1`.
+ */
+export function buildDisplayOrder(length: number, playOrder?: readonly number[]): number[] {
+  if (length <= 0) return [];
+  if (isValidPlayOrder(length, playOrder)) return [...playOrder!];
+  return Array.from({ length }, (_, i) => i);
+}
+
+/**
+ * Raggruppa un insieme di indici canonici in intervalli `[from, to)` ordinati
+ * dal piu' alto al piu' basso, cosi' rimuovere i brani futuri con lo shuffle
+ * acceso non fa slittare gli indici rimanenti.
+ */
+export function descendingRanges(indices: readonly number[]): [number, number][] {
+  const unique = [...new Set(indices)].sort((a, b) => b - a);
+  const ranges: [number, number][] = [];
+  for (const idx of unique) {
+    const last = ranges.at(-1);
+    if (last && idx === last[0] - 1) {
+      last[0] = idx;
+    } else {
+      ranges.push([idx, idx + 1]);
+    }
+  }
+  return ranges;
+}
+
+export function describeQueue({
+  length,
+  activeIndex,
+  shuffle,
+  ordered = false,
+}: QueueState): QueueSummary {
   if (length === 0) return { subtitle: '', dimPlayed: false };
 
   // Coda carica ma nessuna traccia attiva: non esiste un "questo" a cui
@@ -56,23 +110,34 @@ export function describeQueue({ length, activeIndex, shuffle }: QueueState): Que
   if (activeIndex === null) {
     return {
       subtitle: shuffle ? `${brani(length)} in coda · ordine casuale` : `${brani(length)} in coda`,
-      notice: shuffle ? ORDINE_CASUALE : undefined,
+      notice: shuffle && !ordered ? ORDINE_CASUALE : undefined,
       dimPlayed: false,
     };
   }
 
   // C'e' qualcosa sotto la riga attiva? Vale in entrambi i modi: e'
-  // una proprieta' dell'elenco a schermo, non dell'ordine di ascolto.
+  // una proprieta' dell'elenco a schermo.
   const below = length - activeIndex - 1;
 
-  if (shuffle) {
+  if (shuffle && !ordered) {
     return {
       subtitle: `${brani(length)} in coda · ordine casuale`,
       notice: ORDINE_CASUALE,
-      // Non "i successivi": con lo shuffle non sappiamo quali siano. Toglie
-      // quello che sta sotto nell'elenco, e l'etichetta dice quello.
+      // Non "i successivi": con ordine ignoto toglie quello che sta sotto
+      // nell'elenco, e l'etichetta dice quello.
       clearLabel: below > 0 ? 'Svuota da qui in giù' : undefined,
       dimPlayed: false,
+    };
+  }
+
+  if (shuffle) {
+    return {
+      subtitle:
+        below > 0
+          ? `${brani(below)} dopo questo · ordine casuale`
+          : 'Ultimo brano · ordine casuale',
+      clearLabel: below > 0 ? 'Svuota i successivi' : undefined,
+      dimPlayed: true,
     };
   }
 

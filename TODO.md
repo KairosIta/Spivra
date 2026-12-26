@@ -1,6 +1,6 @@
 # Roadmap di Spivra
 
-Ultimo aggiornamento il **26 dicembre 2026**, con lo stato di rete nativo per React Query, il pull-to-refresh, i messaggi di errore distinti e le thumbnail leggere in mini-player e Coda.
+Ultimo aggiornamento il **26 dicembre 2026**, con lo stato di rete nativo per React Query, il pull-to-refresh, i messaggi di errore distinti, le thumbnail leggere, l'ordine shuffle reale in Coda/Prossimo e il timer di spegnimento a fine brano.
 
 Qui restano le voci aperte. Le prove datate (la baseline) e le voci chiuse,
 ciascuna con la sua evidenza, stanno nel
@@ -157,13 +157,16 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
       di ascolto e lì non c'era niente da correggere. I commenti in
       `src/store/playback.ts` e `src/utils/shuffle.ts` che dichiaravano «RNTP non
       ha uno shuffle nativo» erano rimasti indietro e sono stati riscritti.
-- [ ] Ordine vero dello shuffle nella Coda e nella riga «Prossimo». Con RNTP
+- [x] Ordine vero dello shuffle nella Coda e nella riga «Prossimo». Con RNTP
       non si poteva leggere; Media3 lo tiene nella `Timeline` (primo e
-      successivo con lo shuffle acceso). Serve un accessore nel contratto,
-      nel modulo e nel player finto, poi la Coda può mostrare l'ordine di
-      ascolto invece di dichiarare di non saperlo.
-      **Done:** con lo shuffle acceso la Coda elenca i brani nell'ordine in
-      cui suoneranno e «Prossimo» nomina quello giusto, provati su device.
+      successivo con lo shuffle acceso). **Collaudato il 26 dicembre 2026**
+      su Motorola Edge 50 Neo, Android 16: `PlayOrder.kt` e `getPlayOrder()`
+      in `modules/onda-player` espongono la permutazione reale dalla `Timeline`;
+      `useUpNext` / `describeUpNext` nominano il vero brano successivo anche in
+      shuffle e `app/queue.tsx` mostra l'ordine reale con attenuazione dei
+      brani passati e «Svuota i successivi» sugli indici canonici giusti
+      (riordino a maniglia nascosto con shuffle attivo). La prova è nel
+      [registro dei collaudi](docs/VERIFICATION_LOG.md).
 - [x] Timer di spegnimento nativo da 15 a 90 minuti. **Collaudato il 30 agosto
       2026 sul backend precedente**, Android 16 in Doze profondo (`deviceidle force-idle`, batteria
       simulata scollegata, schermo spento): armato alle 11:36:19 su 15 minuti, un
@@ -550,7 +553,7 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
 ### Test e toolchain
 
 - [ ] Estendere i test unitari a shuffle e migrazioni complete. Coperti oggi
-      (308 test Node e 34 test JVM): validazione, repeat,
+      (313 test Node e 38 test JVM): validazione, repeat,
       cursore per sorgente e paginazione federata con sorgenti finte,
       composizione della federazione (anche di artisti e album), annullamento
       delle richieste e tentativi Jamendo, entità HTML Jamendo, budget di
@@ -827,10 +830,14 @@ nella checklist, compresi il focus audio, la coda, shuffle e ripetizione.
       Il riordino a trascinamento è implementato dal 9 settembre 2026 (vedi
       «Coda riordinabile»); restano salvataggio come playlist e cronologia per
       data.
-- [ ] **Timer a fine brano**, oltre a quelli a minuti. Il commento in
-      `store/sleepTimer.ts` lo dava per fatto in `player.tsx`, dove non c'è
-      mai stato. Media3 lo fa nativo con `setPauseAtEndOfMediaItems`, che
-      resta preciso sotto Doze come `sleepAfter`: va portato nel contratto.
+- [x] **Timer a fine brano**, oltre a quelli a minuti. **Collaudato il 26
+      dicembre 2026** su Motorola Edge 50 Neo, Android 16: `sleepAtEndOfTrack()`
+      usa `setPauseAtEndOfMediaItems(true)` nativo di Media3 in modalità
+      one-shot (preciso anche sotto Doze), mette in pausa esattamente a fine
+      brano e si disarma da solo emettendo `sleepTimerEnded` (anche in
+      background). Selezionabile dal foglio «Timer di spegnimento» in
+      `app/player.tsx` come **Fine brano**. La prova è nel
+      [registro dei collaudi](docs/VERIFICATION_LOG.md).
 - [ ] **ReplayGain, gapless e crossfade** soltanto dopo misure e verifica del
       supporto del motore audio.
 

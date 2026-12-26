@@ -197,6 +197,8 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
         };
       case 'networkChanged':
         return { type: 'networkChanged', online: raw.online === true };
+      case 'sleepTimerEnded':
+        return { type: 'sleepTimerEnded' };
       default:
         return null;
     }
@@ -212,7 +214,11 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
    * timer JS non scattano (vedi `registerBackgroundHandler`).
    */
   function deliver(event: PlayerEvent): void {
-    if (event.type === 'networkChanged' || appState.currentState === 'active') {
+    if (
+      event.type === 'networkChanged' ||
+      event.type === 'sleepTimerEnded' ||
+      appState.currentState === 'active'
+    ) {
       listeners.get(event.type)?.forEach((listener) => {
         try {
           listener(event);
@@ -278,6 +284,7 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
     moveMediaItem: (from, to) => native.moveMediaItem(from, to),
 
     getQueue: readQueue,
+    getPlayOrder: () => native.getPlayOrder(),
     getActiveMediaItem: () => {
       const item = native.getActiveMediaItem();
       if (!item) return null;
@@ -296,6 +303,7 @@ export function createMedia3Backend(native: NativePlayer, appState: AppStateLike
     setShuffleModeEnabled: (enabled) => native.setShuffleModeEnabled(enabled),
 
     sleepAfter: (seconds) => native.sleepAfter(seconds),
+    sleepAtEndOfTrack: () => native.sleepAtEndOfTrack(),
     cancelSleep: () => native.cancelSleep(),
 
     setBrowseTree: (categories) => native.setBrowseTree(JSON.stringify(categories)),

@@ -112,6 +112,12 @@ export interface PlayerControls {
   moveMediaItem(from: number, to: number): void;
 
   getQueue(): MediaItem[];
+  /**
+   * Indici canonici della coda nell'ordine reale di riproduzione.
+   * Senza shuffle e' `0..length-1`; con lo shuffle acceso riflette la
+   * permutazione corrente della `Timeline` di Media3.
+   */
+  getPlayOrder(): number[];
   getActiveMediaItem(): MediaItem | null;
   /** `null` a coda vuota. */
   getActiveIndex(): number | null;
@@ -131,6 +137,12 @@ export interface PlayerControls {
    * perche' un timer JS sotto Doze scatterebbe in ritardo.
    */
   sleepAfter(seconds: number): void;
+  /**
+   * Mette in pausa automaticamente alla fine del brano corrente
+   * (`setPauseAtEndOfMediaItems(true)` nativo, one-shot). Sostituisce un
+   * eventuale timer a minuti e resta preciso sotto Doze.
+   */
+  sleepAtEndOfTrack(): void;
   cancelSleep(): void;
 
   /**

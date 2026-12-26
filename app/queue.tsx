@@ -32,7 +32,12 @@ import { onAppActive } from '@/services/appState';
 import { haptics } from '@/services/haptics';
 import { usePlaybackPrefs } from '@/store/playback';
 import { colors, formatTime, motion, spacing, touch, type } from '@/theme';
-import { describeQueue } from '@/utils/queueSummary';
+import {
+  buildDisplayOrder,
+  descendingRanges,
+  describeQueue,
+  isValidPlayOrder,
+} from '@/utils/queueSummary';
 import { dropIndex, rowShift } from '@/utils/reorder';
 import { parseUid } from '@/types/track';
 
@@ -41,11 +46,12 @@ const ROW_HEIGHT = 44 + spacing.sm * 2;
 const LIST_TOP = spacing.md;
 const SHIFT = { duration: 120, reduceMotion: ReduceMotion.System };
 
-const ACTIONS = [
+const REORDER_ACTIONS = [
   { name: 'moveUp', label: 'Sposta su' },
   { name: 'moveDown', label: 'Sposta giù' },
   { name: 'remove', label: 'Togli dalla coda' },
 ];
+const REMOVE_ONLY_ACTIONS = [{ name: 'remove', label: 'Togli dalla coda' }];
 
 interface DragState {
   /** Indice della riga trascinata, -1 quando nessuna. */
@@ -59,12 +65,16 @@ interface DragState {
 
 interface RowProps {
   item: MediaItem;
+  /** Posizione a schermo (usata da drag e animazioni). */
   index: number;
+  /** Indice canonico nella coda Media3 (usato da skip e rimozione). */
+  queueIndex: number;
+  canReorder: boolean;
   isActive: boolean;
   isPast: boolean;
   drag: DragState;
-  onPress: (index: number) => void;
-  onRemove: (index: number) => void;
+  onPress: (queueIndex: number) => void;
+  onRemove: (queueIndex: number) => void;
   onMove: (from: number, to: number) => void;
   onDragStart: () => void;
 }
@@ -80,6 +90,8 @@ interface RowProps {
 const QueueRow = memo(function QueueRow({
   item,
   index,
+  queueIndex,
+  canReorder,
   isActive,
   isPast,
   drag,
@@ -91,6 +103,7 @@ const QueueRow = memo(function QueueRow({
   const pan = useMemo(
     () =>
       Gesture.Pan()
+        .enabled(canReorder)
         .activeOffsetY([-2, 2])
         .onBegin(() => {
           drag.from.set(index);
@@ -110,7 +123,7 @@ const QueueRow = memo(function QueueRow({
           drag.y.set(0);
           scheduleOnRN(onMove, from, to);
         }),
-    [drag, index, onDragStart, onMove],
+    [canReorder, drag, index, onDragStart, onMove],
   );
 
   const animated = useAnimatedStyle(() => {
@@ -129,27 +142,27 @@ const QueueRow = memo(function QueueRow({
 
   const onAction = useCallback(
     ({ nativeEvent }: AccessibilityActionEvent) => {
-      if (nativeEvent.actionName === 'moveUp') onMove(index, index - 1);
-      else if (nativeEvent.actionName === 'moveDown') onMove(index, index + 1);
-      else if (nativeEvent.actionName === 'remove' && !isActive) onRemove(index);
+      if (canReorder && nativeEvent.actionName === 'moveUp') onMove(index, index - 1);
+      else if (canReorder && nativeEvent.actionName === 'moveDown') onMove(index, index + 1);
+      else if (nativeEvent.actionName === 'remove' && !isActive) onRemove(queueIndex);
     },
-    [index, isActive, onMove, onRemove],
+    [canReorder, index, isActive, onMove, onRemove, queueIndex],
   );
 
   return (
     <Animated.View style={[styles.rowWrap, animated]}>
       <Pressable
         style={({ pressed }) => [styles.row, pressed && styles.pressed, isPast && styles.past]}
-        onPress={() => onPress(index)}
+        onPress={() => onPress(queueIndex)}
         accessibilityLabel={`Passa a ${item.title}`}
-        accessibilityActions={ACTIONS}
+        accessibilityActions={canReorder ? REORDER_ACTIONS : REMOVE_ONLY_ACTIONS}
         onAccessibilityAction={onAction}
       >
         <Artwork
           source={parseUid(item.mediaId)?.source}
           uri={thumbnailArtworkOf(item)}
           size={44}
-          recyclingKey={item.mediaId + ':' + index}
+          recyclingKey={item.mediaId + ':' + queueIndex}
           fade={false}
         />
 
@@ -170,22 +183,24 @@ const QueueRow = memo(function QueueRow({
         <Pressable
           disabled={isActive}
           style={({ pressed }) => [touch.target, pressed && styles.textPressed]}
-          onPress={() => onRemove(index)}
+          onPress={() => onRemove(queueIndex)}
           accessibilityRole="button"
           accessibilityLabel={`Togli ${item.title} dalla coda`}
         >
           <Ionicons name="close" size={20} color={isActive ? colors.border : colors.textMuted} />
         </Pressable>
 
-        <GestureDetector gesture={pan}>
-          <View
-            style={[styles.handle, touch.target]}
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Ionicons name="reorder-three" size={22} color={colors.textMuted} />
-          </View>
-        </GestureDetector>
+        {canReorder ? (
+          <GestureDetector gesture={pan}>
+            <View
+              style={[styles.handle, touch.target]}
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Ionicons name="reorder-three" size={22} color={colors.textMuted} />
+            </View>
+          </GestureDetector>
+        ) : null}
       </Pressable>
     </Animated.View>
   );
@@ -251,6 +266,7 @@ function QueueScreen() {
   const insets = useSafeAreaInsets();
   const { shuffle } = usePlaybackPrefs();
   const [items, setItems] = useState<MediaItem[]>(() => player.getQueue());
+  const [playOrder, setPlayOrder] = useState<number[]>(() => player.getPlayOrder());
   const [activeIndex, setActiveIndex] = useState<number | null>(() => player.getActiveIndex());
   const [snack, setSnack] = useState<Snack | null>(null);
   // La lista non scorre mentre una riga e' in mano: lo scroll e il
@@ -268,6 +284,7 @@ function QueueScreen() {
 
   const load = useCallback(() => {
     setItems(player.getQueue());
+    setPlayOrder(player.getPlayOrder());
     setActiveIndex(player.getActiveIndex());
   }, []);
 
@@ -276,7 +293,8 @@ function QueueScreen() {
   }, [drag, items.length]);
 
   // Il player non emette "coda cambiata" a ogni transizione (Media3 no): il
-  // cambio di traccia e' il momento in cui vale la pena rileggerla. In
+  // cambio di traccia e' il momento in cui vale la pena rileggerla. Quando
+  // cambia lo shuffle, Media3 emette `queueChanged` con la nuova Timeline. In
   // background gli eventi vanno al gestore headless, non qui: al ritorno si
   // rilegge.
   useEffect(() => {
@@ -290,7 +308,24 @@ function QueueScreen() {
     };
   }, [load]);
 
-  const summary = describeQueue({ length: items.length, activeIndex, shuffle });
+  const ordered = !shuffle || isValidPlayOrder(items.length, playOrder);
+  const order = useMemo(
+    () => buildDisplayOrder(items.length, playOrder),
+    [items.length, playOrder],
+  );
+  const displayItems = useMemo(
+    () => order.map((queueIndex) => ({ item: items[queueIndex], queueIndex })),
+    [items, order],
+  );
+  const activePos = activeIndex === null ? -1 : order.indexOf(activeIndex);
+  const displayActiveIndex = activePos === -1 ? null : activePos;
+
+  const summary = describeQueue({
+    length: items.length,
+    activeIndex: displayActiveIndex,
+    shuffle,
+    ordered,
+  });
 
   const dismissSnack = useCallback(() => setSnack(null), []);
 
@@ -298,14 +333,19 @@ function QueueScreen() {
    * Svuotare non e' definitivo: i brani tolti restano in mano per
    * qualche secondo e "Annulla" li rimette dopo il brano che suona
    * adesso — che nel frattempo puo' essere cambiato, per questo l'indice
-   * si rilegge al momento.
+   * si rilegge al momento. Con lo shuffle rimuove i veri successivi
+   * nell'ordine di ascolto, dal piu' alto al piu' basso per non far
+   * slittare gli indici canonici.
    */
   const clearBelow = () => {
-    if (activeIndex === null) return;
-    if (activeIndex >= items.length - 1) return;
+    if (displayActiveIndex === null) return;
+    if (displayActiveIndex >= order.length - 1) return;
     haptics.reject();
-    const removed = items.slice(activeIndex + 1);
-    player.removeMediaItems(activeIndex + 1, items.length);
+    const indices = order.slice(displayActiveIndex + 1);
+    const removed = indices.map((qi) => items[qi]);
+    for (const [from, to] of descendingRanges(indices)) {
+      player.removeMediaItems(from, to);
+    }
     load();
     setSnack({
       message: `${removed.length} ${removed.length === 1 ? 'brano tolto' : 'brani tolti'} dalla coda`,
@@ -322,9 +362,9 @@ function QueueScreen() {
   };
 
   const onPress = useCallback(
-    (index: number) => {
+    (queueIndex: number) => {
       haptics.tap();
-      player.skipToIndex(index);
+      player.skipToIndex(queueIndex);
       player.play();
       load();
     },
@@ -332,9 +372,9 @@ function QueueScreen() {
   );
 
   const onRemove = useCallback(
-    (index: number) => {
+    (queueIndex: number) => {
       haptics.reject();
-      player.removeMediaItem(index);
+      player.removeMediaItem(queueIndex);
       load();
     },
     [load],
@@ -345,6 +385,7 @@ function QueueScreen() {
   const onMove = useCallback(
     (from: number, to: number) => {
       setDragging(false);
+      if (shuffle) return;
       const length = player.getQueue().length;
       if (from < 0 || to < 0 || from >= length || to >= length || from === to) return;
       haptics.gestureEnd();
@@ -352,7 +393,7 @@ function QueueScreen() {
       player.moveMediaItem(from, to);
       load();
     },
-    [load],
+    [load, shuffle],
   );
 
   return (
@@ -380,13 +421,11 @@ function QueueScreen() {
 
       <Text style={styles.title}>In coda</Text>
       <Text style={styles.subtitle}>{summary.subtitle}</Text>
-      {/* Con lo shuffle l'elenco non e' l'ordine di ascolto e non
-          possiamo ricavarlo: meglio dirlo che lasciarlo intuire. */}
       {summary.notice ? <Text style={styles.notice}>{summary.notice}</Text> : null}
 
       <FlatList
-        data={items}
-        keyExtractor={(t, i) => `${t.mediaId}:${i}`}
+        data={displayItems}
+        keyExtractor={(entry) => `${entry.item.mediaId}:${entry.queueIndex}`}
         scrollEnabled={!dragging}
         getItemLayout={(_, index) => ({
           length: ROW_HEIGHT,
@@ -400,12 +439,14 @@ function QueueScreen() {
         // riga resterebbe comunque irraggiungibile con la X di rimozione.
         contentContainerStyle={[styles.list, { paddingBottom: spacing.xxl + insets.bottom }]}
         ListEmptyComponent={<Empty title="Coda vuota" hint="Scegli un brano per iniziare." />}
-        renderItem={({ item, index }) => (
+        renderItem={({ item: entry, index }) => (
           <QueueRow
-            item={item}
+            item={entry.item}
             index={index}
-            isActive={index === activeIndex}
-            isPast={summary.dimPlayed && activeIndex !== null && index < activeIndex}
+            queueIndex={entry.queueIndex}
+            canReorder={!shuffle}
+            isActive={entry.queueIndex === activeIndex}
+            isPast={summary.dimPlayed && displayActiveIndex !== null && index < displayActiveIndex}
             drag={drag}
             onPress={onPress}
             onRemove={onRemove}

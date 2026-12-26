@@ -70,6 +70,7 @@ class OndaPlayerModule : Module() {
     Function("moveMediaItem") { from: Int, to: Int -> PlaybackCore.post { moveMediaItem(from, to) } }
 
     Function("getQueue") { PlaybackCore.read(emptyList()) { queue() } }
+    Function("getPlayOrder") { PlaybackCore.read(emptyList<Int>()) { playOrder() } }
     Function("getActiveIndex") { PlaybackCore.read<Int?>(null) { activeIndex() } }
     Function("getActiveMediaItem") { PlaybackCore.read<Map<String, Any?>?>(null) { activeItem() } }
     Function("getProgress") {
@@ -95,6 +96,7 @@ class OndaPlayerModule : Module() {
     }
 
     Function("sleepAfter") { seconds: Double -> PlaybackCore.post { sleepAfter(seconds) } }
+    Function("sleepAtEndOfTrack") { PlaybackCore.post { sleepAtEndOfTrack() } }
     Function("cancelSleep") { PlaybackCore.post { cancelSleep() } }
 
     Function("setBrowseTree") { json: String ->
