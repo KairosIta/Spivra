@@ -15,6 +15,41 @@ RNTP anteriori alla sostituzione dell'11 ottobre 2026 non certificano Media3.
 
 ## Baseline verificata
 
+### 26 dicembre 2026 — Ordine shuffle reale e timer «Fine brano» sul Motorola Edge 50 Neo
+
+Sul Motorola Edge 50 Neo (Android 16) sono stati verificati l’ordine reale
+dello shuffle letto dalla `Timeline` di Media3 (`PlayOrder.kt`, `getPlayOrder()`)
+e il timer di spegnimento nativo **Fine brano** (`sleepAtEndOfTrack()` su
+`setPauseAtEndOfMediaItems(true)`).
+
+Con lo shuffle spento la riga **Prossimo** del player indicava
+`Phonk Music · Soundore`. Attivando lo shuffle, **Prossimo** si è aggiornata
+subito a `Phonk Song · SyncLab Music`. Aprendo **In coda**, l’intestazione
+mostrava `35 brani dopo questo · ordine casuale` con il pulsante
+**Svuota i successivi**, senza avviso di ordine ignoto, con le righe precedenti
+attenuate e la maniglia di riordino lineare nascosta. Premendo **Traccia
+successiva** nel player è passato esattamente a `Phonk Song` di `SyncLab Music`
+e **Prossimo** si è aggiornata a `Music Phonk · Waveloom`.
+
+Nel foglio **Timer di spegnimento** la scelta **Fine brano** ha acceso l’icona
+della luna e mostrato la nota `Pausa a fine brano`. Avviando `Phonk Song`
+(1:47) e portando lo slider negli ultimi secondi, al raggiungimento di
+`1:47 / 1:47` Media3 ha messo in pausa automaticamente senza passare al brano
+successivo (`Phonk Music · VibeDepot`), e l’evento `sleepTimerEnded` ha spento
+la luna e rimosso `Pausa a fine brano` (comportamento one-shot confermato).
+Il logcat non ha riportato errori applicativi o eccezioni.
+
+Nella stessa sessione (sulla build personale della PR #108) sono stati anche
+verificati su dispositivo reale il permesso `ACCESS_NETWORK_STATE`, il
+pull-to-refresh su Scopri, Radio in diretta e Genere Lo-Fi, e le thumbnail
+leggere in mini-player e Coda a fronte dell’artwork ad alta risoluzione nel
+player; resta da provare a rete spenta/modalità aereo la transizione
+offline → online (il dispositivo era usato in tethering).
+
+La build personale ha superato 313 test Node, 38 test JVM Kotlin, TypeScript,
+ESLint, Prettier e Android Lint (SHA-256
+`4611243b427d5801045ffd267314b2203b94802935ef639dc8efd50812fe04a2`).
+
 ### 22 novembre 2026 — Grafiche ufficiali della radio sul Galaxy A13
 
 Sul Samsung Galaxy A13 sono visibili le grafiche delle dieci emittenti in

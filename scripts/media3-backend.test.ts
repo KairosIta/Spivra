@@ -75,6 +75,7 @@ function fakeNative() {
     removeMediaItems: record('removeMediaItems'),
     moveMediaItem: record('moveMediaItem'),
     getQueue: () => queue.map(out),
+    getPlayOrder: () => queue.map((_, i) => i),
     getActiveIndex: () => active,
     getActiveMediaItem: () => (active === null ? null : out(queue[active])),
     getProgress: () => ({ position: 12.5, duration: 200, buffered: 30 }),
@@ -85,6 +86,7 @@ function fakeNative() {
     setRepeatMode: record('setRepeatMode'),
     setShuffleModeEnabled: record('setShuffleModeEnabled'),
     sleepAfter: record('sleepAfter'),
+    sleepAtEndOfTrack: record('sleepAtEndOfTrack'),
     cancelSleep: record('cancelSleep'),
     setBrowseTree: record('setBrowseTree'),
   };
@@ -340,4 +342,21 @@ test('stato di rete: isOnline legge il nativo e networkChanged aggiorna anche in
   appState.currentState = 'background';
   emit({ type: 'networkChanged', online: true });
   assert.deepEqual(seen, [false, true]);
+});
+
+test('getPlayOrder, sleepAtEndOfTrack e sleepTimerEnded passano dal nativo anche in background', () => {
+  const { backend, calls, emit, appState } = setup();
+  backend.setMediaItems([item('a'), item('b'), item('c')], 0);
+  assert.deepEqual(backend.getPlayOrder(), [0, 1, 2]);
+
+  backend.sleepAtEndOfTrack();
+  assert.equal(calls.at(-1)?.name, 'sleepAtEndOfTrack');
+
+  let ended = 0;
+  backend.subscribe('sleepTimerEnded', () => {
+    ended++;
+  });
+  appState.currentState = 'background';
+  emit({ type: 'sleepTimerEnded' });
+  assert.equal(ended, 1);
 });

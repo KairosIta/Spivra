@@ -55,4 +55,25 @@ class SleepTimerTest {
     timer.cancel()
     assertNull(timer.remainingMs())
   }
+
+  @Test
+  fun `fine brano e' one-shot e mutuamente esclusivo col timer a minuti`() {
+    timer.start(60.0)
+    timer.armEndOfTrack()
+    assertTrue(timer.isArmed)
+    assertTrue(timer.isEndOfTrackArmed)
+    assertFalse(timer.isTimedArmed)
+    assertNull(timer.remainingMs())
+
+    assertTrue(timer.onEndOfMediaItemReached())
+    assertFalse(timer.isEndOfTrackArmed)
+    assertFalse(timer.isArmed)
+    assertFalse(timer.onEndOfMediaItemReached())
+
+    timer.armEndOfTrack()
+    timer.start(30.0)
+    assertFalse(timer.isEndOfTrackArmed)
+    assertTrue(timer.isTimedArmed)
+    assertFalse(timer.onEndOfMediaItemReached())
+  }
 }

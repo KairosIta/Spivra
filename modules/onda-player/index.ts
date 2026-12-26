@@ -71,6 +71,8 @@ export interface OndaPlayerFunctions {
   moveMediaItem(from: number, to: number): void;
 
   getQueue(): NativeMediaItem[];
+  /** Ordine reale di riproduzione degli indici nella coda (segue la Timeline Media3 con shuffle). */
+  getPlayOrder(): number[];
   getActiveIndex(): number | null;
   getActiveMediaItem(): NativeMediaItem | null;
   getProgress(): { position: number; duration: number; buffered: number };
@@ -85,6 +87,8 @@ export interface OndaPlayerFunctions {
   setShuffleModeEnabled(enabled: boolean): void;
 
   sleepAfter(seconds: number): void;
+  /** Mette in pausa automaticamente alla fine del brano corrente (one-shot). */
+  sleepAtEndOfTrack(): void;
   cancelSleep(): void;
 
   /** Le categorie di Android Auto, come JSON. */

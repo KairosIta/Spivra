@@ -57,7 +57,12 @@ import { useProgress } from '@/store/progress';
 import { activateSession, seekPending, useNowPlaying } from '@/store/session';
 import { LiveRadioPlayer } from '@/components/LiveRadioPlayer';
 import { liveStationOf } from '@/services/liveRadio';
-import { cancelSleepTimer, startSleepTimer, useSleepTimer } from '@/store/sleepTimer';
+import {
+  cancelSleepTimer,
+  startSleepAtEndOfTrack,
+  startSleepTimer,
+  useSleepTimer,
+} from '@/store/sleepTimer';
 import { colors, formatTime, motion, radius, spacing, touch, type } from '@/theme';
 import type { Track } from '@/types/track';
 import { upNextLabel } from '@/utils/upNext';
@@ -194,7 +199,8 @@ function PlayerScreen() {
   const faultNotice = describePlaybackFault(usePlaybackFaultCode());
   const notificationFix = notificationRemedy(useNotificationPermission());
   const { shuffle, repeat } = usePlaybackPrefs();
-  const sleepEndsAt = useSleepTimer();
+  const sleep = useSleepTimer();
+  const sleepActive = sleep.kind !== 'off';
   const upNext = useUpNext();
 
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -355,12 +361,18 @@ function PlayerScreen() {
                     containerStyle={touch.target}
                     scaleTo={motion.iconPressScale}
                     accessibilityRole="button"
-                    accessibilityLabel="Timer di spegnimento"
+                    accessibilityLabel={
+                      sleep.kind === 'end-of-track'
+                        ? 'Timer di spegnimento: fine brano'
+                        : sleepActive
+                          ? 'Timer di spegnimento attivo'
+                          : 'Timer di spegnimento'
+                    }
                   >
                     <Ionicons
-                      name={sleepEndsAt ? 'moon' : 'moon-outline'}
+                      name={sleepActive ? 'moon' : 'moon-outline'}
                       size={22}
-                      color={sleepEndsAt ? colors.accent : colors.textMuted}
+                      color={sleepActive ? colors.accent : colors.textMuted}
                     />
                   </PressableScale>
                   <PressableScale
@@ -579,7 +591,11 @@ function PlayerScreen() {
             </View>
           ) : null}
 
-          {sleepEndsAt ? <SleepCountdown key={sleepEndsAt} endsAt={sleepEndsAt} /> : null}
+          {sleep.kind === 'timed' ? (
+            <SleepCountdown key={sleep.endsAt} endsAt={sleep.endsAt} />
+          ) : sleep.kind === 'end-of-track' ? (
+            <Text style={styles.sleepNote}>Pausa a fine brano</Text>
+          ) : null}
 
           {/* Provenienza e condizioni sono parte dell'attribuzione del
             contenuto. Cosa mostrare per ogni sorgente lo decide
@@ -618,6 +634,25 @@ function PlayerScreen() {
           <Pressable style={styles.backdrop} onPress={() => setSleepOpen(false)} />
           <View style={[styles.sheet, { paddingBottom: spacing.xxl + insets.bottom }]}>
             <Text style={styles.sheetTitle}>Timer di spegnimento</Text>
+            <Pressable
+              style={({ pressed }) => [styles.sheetItem, pressed && styles.sheetItemPressed]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: sleep.kind === 'end-of-track' }}
+              onPress={() => {
+                startSleepAtEndOfTrack();
+                haptics.success();
+                setSleepOpen(false);
+              }}
+            >
+              <Text
+                style={[
+                  styles.sheetItemText,
+                  sleep.kind === 'end-of-track' && { color: colors.accent },
+                ]}
+              >
+                Fine brano
+              </Text>
+            </Pressable>
             {SLEEP_OPTIONS.map((m) => (
               <Pressable
                 key={m}
@@ -631,7 +666,7 @@ function PlayerScreen() {
                 <Text style={styles.sheetItemText}>{m} minuti</Text>
               </Pressable>
             ))}
-            {sleepEndsAt ? (
+            {sleepActive ? (
               <Pressable
                 style={({ pressed }) => [styles.sheetItem, pressed && styles.sheetItemPressed]}
                 onPress={() => {

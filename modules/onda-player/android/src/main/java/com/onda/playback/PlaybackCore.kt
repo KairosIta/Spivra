@@ -163,6 +163,7 @@ internal object PlaybackCore {
       .apply {
         repeatMode = prefs.repeatMode
         shuffleModeEnabled = prefs.shuffle
+        pauseAtEndOfMediaItems = sleepTimer.isEndOfTrackArmed
         addListener(listener)
       }
   }
@@ -364,12 +365,20 @@ internal object PlaybackCore {
 
   fun sleepAfter(seconds: Double) {
     handler.removeCallbacks(sleepTick)
+    player?.pauseAtEndOfMediaItems = false
     handler.postDelayed(sleepTick, sleepTimer.start(seconds))
+  }
+
+  fun sleepAtEndOfTrack() {
+    handler.removeCallbacks(sleepTick)
+    sleepTimer.armEndOfTrack()
+    player?.pauseAtEndOfMediaItems = true
   }
 
   fun cancelSleep() {
     sleepTimer.cancel()
     handler.removeCallbacks(sleepTick)
+    player?.pauseAtEndOfMediaItems = false
   }
 
   // --- letture ------------------------------------------------------------
@@ -377,6 +386,13 @@ internal object PlaybackCore {
   fun queue(): List<Map<String, Any?>> {
     val p = player ?: return emptyList()
     return (0 until p.mediaItemCount).map { ItemCodec.toJs(p.getMediaItemAt(it)) }
+  }
+
+  fun playOrder(): List<Int> {
+    val p = player ?: return emptyList()
+    val timeline = p.currentTimeline
+    if (timeline.isEmpty) return (0 until p.mediaItemCount).toList()
+    return PlayOrder.fromTimeline(timeline, p.shuffleModeEnabled)
   }
 
   fun activeIndex(): Int? = player?.takeIf { it.mediaItemCount > 0 }?.currentMediaItemIndex
@@ -464,8 +480,12 @@ internal object PlaybackCore {
     object : Runnable {
       override fun run() {
         // Uno scatto in anticipo sull'orologio si ripianifica per il resto.
-        if (sleepTimer.onFire()) pause()
-        else sleepTimer.remainingMs()?.let { handler.postDelayed(this, it) }
+        if (sleepTimer.onFire()) {
+          pause()
+          emit("sleepTimerEnded")
+        } else {
+          sleepTimer.remainingMs()?.let { handler.postDelayed(this, it) }
+        }
       }
     }
 
@@ -480,6 +500,12 @@ internal object PlaybackCore {
         playWhenReadyNow = playWhenReady
         emit("playWhenReadyChanged", "playWhenReady" to playWhenReady)
         val p = player ?: return
+        if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+          if (sleepTimer.onEndOfMediaItemReached()) {
+            p.pauseAtEndOfMediaItems = false
+            emit("sleepTimerEnded")
+          }
+        }
         if (p.currentMediaItem.isRadio() && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
           // Rilascia anche lo stream progressivo: il prossimo play si collega all'onda corrente.
           p.stop()
@@ -494,8 +520,8 @@ internal object PlaybackCore {
         emit("isPlayingChanged", "playing" to isPlaying)
         handler.removeCallbacks(progressTick)
         if (isPlaying) {
-          sleepTimer.onPlaybackResumed()
-          if (!sleepTimer.isArmed) handler.removeCallbacks(sleepTick)
+          if (sleepTimer.onPlaybackResumed()) emit("sleepTimerEnded")
+          if (!sleepTimer.isTimedArmed) handler.removeCallbacks(sleepTick)
           handler.postDelayed(progressTick, progressIntervalMs)
         } else {
           // Un ultimo colpo alla pausa: e' la posizione da cui riprendere.
@@ -505,6 +531,10 @@ internal object PlaybackCore {
 
       override fun onPlaybackStateChanged(playbackState: Int) {
         stateNow = stateName(playbackState)
+        if (playbackState == Player.STATE_ENDED && sleepTimer.onEndOfMediaItemReached()) {
+          player?.pauseAtEndOfMediaItems = false
+          emit("sleepTimerEnded")
+        }
         emit("playbackStateChanged", "state" to stateNow)
       }
 
@@ -516,6 +546,11 @@ internal object PlaybackCore {
           radioMode = radio
           player?.repeatMode = if (radio) Player.REPEAT_MODE_OFF else prefs.repeatMode
           player?.shuffleModeEnabled = !radio && prefs.shuffle
+        }
+        if (radio && sleepTimer.isEndOfTrackArmed) {
+          sleepTimer.cancel()
+          player?.pauseAtEndOfMediaItems = false
+          emit("sleepTimerEnded")
         }
         emit("mediaItemTransition", "item" to mediaItem?.let(ItemCodec::toJs))
       }
@@ -542,6 +577,10 @@ internal object PlaybackCore {
 
       override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) emit("queueChanged")
+      }
+
+      override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+        emit("queueChanged")
       }
 
       override fun onPlayerError(error: PlaybackException) {
